@@ -1,437 +1,482 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import axios from "axios";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
+import {
+  FiMessageCircle,
+  FiX,
+  FiSearch,
+  FiUser,
+  FiMail,
+  FiPhone,
+  FiMapPin,
+  FiFileText,
+  FiClock,
+  FiUsers,
+  FiBriefcase,
+} from "react-icons/fi";
 import config from "../../config/config";
+import Chat from "../../components/Chat";
 
-const AllApplicants = () => {
+const STATUS_META = {
+  applied: { label: "Applied", pill: "bg-blue-50 text-blue-700 border-blue-200" },
+  reviewed: { label: "Reviewed", pill: "bg-amber-50 text-amber-700 border-amber-200" },
+  shortlisted: { label: "Shortlisted", pill: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  interviewed: { label: "Interviewed", pill: "bg-purple-50 text-purple-700 border-purple-200" },
+  hired: { label: "Hired", pill: "bg-emerald-100 text-emerald-800 border-emerald-300" },
+  selected: { label: "Selected", pill: "bg-emerald-100 text-emerald-800 border-emerald-300" },
+  rejected: { label: "Rejected", pill: "bg-red-50 text-red-700 border-red-200" },
+};
+const getStatusMeta = (s) =>
+  STATUS_META[s] || { label: s || "Unknown", pill: "bg-slate-100 text-slate-700 border-slate-200" };
+
+const extractArray = (payload, key) => {
+  if (Array.isArray(payload)) return payload;
+  if (payload && Array.isArray(payload[key])) return payload[key];
+  return [];
+};
+
+const getResumeUrl = (resumeLink) => {
+  if (!resumeLink) return "";
+  if (/^https?:\/\//i.test(resumeLink)) return resumeLink;
+  const filename = resumeLink.replace(/\\/g, "/").split("/").pop();
+  return `${config.API_BASE_URL.replace(/\/+$/, "")}/resumes/${filename}`;
+};
+
+export default function AllApplicants() {
   const [applicants, setApplicants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [editingApplicant, setEditingApplicant] = useState(null);
   const [userDetails, setUserDetails] = useState(null);
   const [userLoading, setUserLoading] = useState(false);
+
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatUser, setChatUser] = useState(null);
 
   const recruiterId = localStorage.getItem("jobuserId");
 
   const fetchApplicants = async () => {
     try {
       setLoading(true);
-      const response = await axios.get(
-        `${config.API_BASE_URL}api/jobapply/all`
+      setError(null);
+      const res = await axios.get(`${config.API_BASE_URL}api/jobapply/all`);
+      const list = extractArray(res.data, "applications");
+      const filtered = list.filter(
+        (a) => a.job?.postedBy === recruiterId
       );
-      // Filter applicants where job.postedBy matches recruiterId
-      const filteredApplicants = response.data.filter(
-        (applicant) => applicant.job?.postedBy === recruiterId
-      );
-      setApplicants(filteredApplicants);
-      setLoading(false);
+      setApplicants(filtered);
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to fetch applicants");
-      setLoading(false);
-    }
-  };
-
-  const fetchUserDetails = async (userId) => {
-    try {
-      setUserLoading(true);
-      const response = await axios.get(
-        `${config.API_BASE_URL}api/users/${userId}`
+      setError(
+        err.response?.data?.message || "Failed to fetch applicants"
       );
-      setUserDetails(response.data);
-      setUserLoading(false);
-    } catch (err) {
-      toast.error("Failed to fetch user details");
-      setUserLoading(false);
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (recruiterId) {
-      fetchApplicants();
-    }
+    if (recruiterId) fetchApplicants();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recruiterId]);
+
+  const fetchUserDetails = async (userId) => {
+    if (!userId) return;
+    try {
+      setUserLoading(true);
+      const res = await axios.get(`${config.API_BASE_URL}api/users/${userId}`);
+      setUserDetails(res.data);
+    } catch {
+      toast.error("Failed to load applicant details");
+    } finally {
+      setUserLoading(false);
+    }
+  };
 
   const handleStatusUpdate = async (applicantId, newStatus) => {
     try {
       await axios.put(
         `${config.API_BASE_URL}api/jobapply/status/${applicantId}`,
-        {
-          status: newStatus,
-        }
+        { status: newStatus }
       );
-      fetchApplicants(); // Refresh the list
-      toast.success("Status updated successfully");
-    } catch (err) {
+      toast.success(`Status set to ${newStatus}`);
+      fetchApplicants();
+    } catch {
       toast.error("Failed to update status");
     }
   };
 
-  const filteredApplicants = applicants.filter((applicant) => {
-    const matchesSearch =
-      applicant.user?.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      applicant.job?.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      applicant.job?.company?.toLowerCase().includes(searchTerm.toLowerCase());
+  const filteredApplicants = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return applicants.filter((a) => {
+      const matchesSearch =
+        !q ||
+        (a.user?.email || "").toLowerCase().includes(q) ||
+        (a.user?.fullName || "").toLowerCase().includes(q) ||
+        (a.job?.title || "").toLowerCase().includes(q) ||
+        (a.job?.company || "").toLowerCase().includes(q);
+      const matchesStatus =
+        statusFilter === "all" ||
+        (a.status || "").toLowerCase() === statusFilter.toLowerCase();
+      return matchesSearch && matchesStatus;
+    });
+  }, [applicants, searchTerm, statusFilter]);
 
-    const matchesStatus =
-      statusFilter === "all" ||
-      applicant.status?.toLowerCase() === statusFilter.toLowerCase();
-
-    return matchesSearch && matchesStatus;
-  });
-
-  const formatDate = (dateString) => {
-    const options = { year: "numeric", month: "long", day: "numeric" };
-    return new Date(dateString).toLocaleDateString(undefined, options);
-  };
-
-  const viewUserDetails = (userId) => {
-    fetchUserDetails(userId);
-    setEditingApplicant(null);
+  const openChatWithApplicant = (uid) => {
+    if (!uid) {
+      toast.error("Applicant information not available");
+      return;
+    }
+    if (uid === recruiterId) {
+      toast.info("This is you");
+      return;
+    }
+    setChatUser(uid);
+    setChatOpen(true);
   };
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-screen">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="h-10 w-10 rounded-full border-[3px] border-slate-200 border-t-blue-600 animate-spin" />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative m-4">
-        {error}
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="bg-white p-8 rounded-2xl border border-slate-200 max-w-sm w-full text-center">
+          <h2 className="text-base font-semibold text-slate-900 mb-1">
+            Couldn't load applicants
+          </h2>
+          <p className="text-sm text-slate-500 mb-4">{error}</p>
+          <button
+            onClick={fetchApplicants}
+            className="px-5 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700"
+          >
+            Retry
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto px-4 py-8">
+    <div className="min-h-screen bg-slate-50 py-6">
       <ToastContainer position="top-right" autoClose={3000} />
 
-      <h1 className="text-2xl font-bold text-gray-800 mb-6">All Applicants</h1>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Header */}
+        <div className="mb-5">
+          <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">
+            Recruiter
+          </p>
+          <h1 className="mt-1 text-2xl sm:text-[28px] font-semibold tracking-tight text-slate-900">
+            Applicants
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Review, message, and update every application for your jobs.
+          </p>
+        </div>
 
-      {/* Filters and Search */}
-      <div className="mb-6 bg-white p-4 rounded-lg shadow">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label
-              htmlFor="search"
-              className="block text-sm font-medium text-gray-700 mb-1"
-            >
-              Search
-            </label>
-            <input
-              type="text"
-              id="search"
-              placeholder="Search by email, job title, or company"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="status"
-              className="block text-sm font-medium text-gray-700 mb-1"
-            >
-              Filter by Status
-            </label>
+        {/* Filters */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 mb-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="md:col-span-2 relative">
+              <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search by name, email, job title, or company…"
+                className="w-full h-10 pl-10 pr-3 rounded-xl bg-slate-50 border border-slate-200 text-sm placeholder:text-slate-400 focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 outline-none transition"
+              />
+            </div>
             <select
-              id="status"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
+              className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 focus:border-blue-500 outline-none"
             >
-              <option value="all">All Statuses</option>
-              <option value="applied">Applied</option>
-              <option value="shortlisted">Shortlisted</option>
-              <option value="reviewed">Reviewed</option>
-              <option value="interviewed">Interviewed</option>
-              <option value="hired">Hired</option>
-              <option value="rejected">Rejected</option>
+              <option value="all">All statuses</option>
+              {Object.keys(STATUS_META).map((s) => (
+                <option key={s} value={s}>
+                  {STATUS_META[s].label}
+                </option>
+              ))}
             </select>
           </div>
         </div>
-      </div>
 
-      {/* Applicants List */}
-      <div className="bg-white shadow overflow-hidden sm:rounded-lg">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Applicant
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Job Details
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Applied On
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Status
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {filteredApplicants.length > 0 ? (
-                filteredApplicants.map((applicant) => (
-                  <tr key={applicant._id}>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center">
-                        <div className="flex-shrink-0 h-10 w-10 rounded-full bg-gray-200 flex items-center justify-center">
-                          <span className="text-gray-600">
-                            {applicant.user?.fullName?.charAt(0) ||
-                              applicant.user?.email?.charAt(0) ||
-                              "U"}
-                          </span>
-                        </div>
-                        <div className="ml-4">
-                          <div className="text-sm font-medium text-gray-900">
-                            {applicant.user?.fullName || "Unknown User"}
-                          </div>
-                          <div className="text-sm text-gray-500">
-                            {applicant.user?.email}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="text-sm font-medium text-gray-900">
-                        {applicant.job?.title}
-                      </div>
-                      <div className="text-sm text-gray-500">
-                        {applicant.job?.company}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm text-gray-500">
-                        {formatDate(applicant.createdAt)}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span
-                        className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                          applicant.status === "applied"
-                            ? "bg-blue-100 text-blue-800"
-                            : applicant.status === "shortlisted"
-                            ? "bg-green-100 text-green-800"
-                            : applicant.status === "reviewed"
-                            ? "bg-yellow-100 text-yellow-800"
-                            : applicant.status === "interviewed"
-                            ? "bg-purple-100 text-purple-800"
-                            : applicant.status === "hired"
-                            ? "bg-green-200 text-green-900"
-                            : applicant.status === "rejected"
-                            ? "bg-red-100 text-red-800"
-                            : "bg-gray-100 text-gray-800"
-                        }`}
+        {/* Table */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200">
+              <thead className="bg-slate-50">
+                <tr>
+                  {["Applicant", "Job", "Applied on", "Status", "Actions"].map(
+                    (h) => (
+                      <th
+                        key={h}
+                        className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500"
                       >
-                        {applicant.status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                      <div className="flex space-x-2">
-                        <button
-                          onClick={() => viewUserDetails(applicant.user._id)}
-                          className="text-blue-600 hover:text-blue-900"
-                        >
-                          View
-                        </button>
-                        <button
-                          onClick={() =>
-                            window.open(
-                              `${config.API_BASE_URL}resumes/${applicant.resumeLink}`,
-                              "_blank"
-                            )
-                          }
-                          className="text-indigo-600 hover:text-indigo-900"
-                        >
-                          Resume
-                        </button>
-                        <select
-                          value={applicant.status}
-                          onChange={(e) =>
-                            handleStatusUpdate(applicant._id, e.target.value)
-                          }
-                          className="text-sm border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500"
-                        >
-                          <option value="applied">Applied</option>
-                          <option value="shortlisted">Shortlisted</option>
-                          <option value="reviewed">Reviewed</option>
-                          <option value="interviewed">Interviewed</option>
-                          <option value="hired">Hired</option>
-                          <option value="rejected">Rejected</option>
-                        </select>
-                      </div>
+                        {h}
+                      </th>
+                    )
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredApplicants.length > 0 ? (
+                  filteredApplicants.map((a) => {
+                    const meta = getStatusMeta(a.status);
+                    const resumeUrl = getResumeUrl(a.resumeLink);
+                    return (
+                      <tr key={a._id} className="hover:bg-slate-50/60">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div className="h-9 w-9 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center overflow-hidden flex-shrink-0">
+                              {a.user?.profilePicture ? (
+                                <img
+                                  src={a.user.profilePicture}
+                                  alt=""
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <FiUser className="h-4 w-4" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-slate-900 truncate">
+                                {a.user?.fullName || "Unknown"}
+                              </p>
+                              <p className="text-xs text-slate-500 truncate flex items-center gap-1">
+                                <FiMail className="h-3 w-3" />
+                                {a.user?.email || "—"}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-sm font-medium text-slate-900 truncate">
+                            {a.job?.title || "—"}
+                          </p>
+                          <p className="text-xs text-slate-500 truncate">
+                            {a.job?.company || ""}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-500">
+                          <span className="flex items-center gap-1">
+                            <FiClock className="h-3 w-3" />
+                            {new Date(a.createdAt).toLocaleDateString(undefined, {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                            })}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <select
+                            value={a.status}
+                            onChange={(e) =>
+                              handleStatusUpdate(a._id, e.target.value)
+                            }
+                            className={`text-[11px] font-semibold rounded-full px-2.5 py-1 border focus:outline-none cursor-pointer ${meta.pill}`}
+                          >
+                            {Object.keys(STATUS_META).map((s) => (
+                              <option key={s} value={s}>
+                                {STATUS_META[s].label}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              onClick={() => fetchUserDetails(a.user?._id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 text-xs font-medium hover:bg-slate-50"
+                            >
+                              View
+                            </button>
+                            <button
+                              onClick={() =>
+                                openChatWithApplicant(a.user?._id)
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700"
+                            >
+                              <FiMessageCircle className="h-3 w-3" /> Message
+                            </button>
+                            {resumeUrl && (
+                              <a
+                                href={resumeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-indigo-600 text-xs font-medium hover:bg-indigo-50"
+                              >
+                                <FiFileText className="h-3 w-3" /> Resume
+                              </a>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                ) : (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="px-6 py-16 text-center text-sm text-slate-500"
+                    >
+                      <FiUsers className="mx-auto h-10 w-10 text-slate-300 mb-2" />
+                      No applicants match your filters
                     </td>
                   </tr>
-                ))
-              ) : (
-                <tr>
-                  <td
-                    colSpan="5"
-                    className="px-6 py-4 text-center text-sm text-gray-500"
-                  >
-                    No applicants found matching your criteria
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
-      {/* User Details Modal */}
+      {/* User details modal */}
       {userDetails && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="p-6">
-              <div className="flex justify-between items-start">
-                <h2 className="text-xl font-bold text-gray-800">
-                  Applicant Details
-                </h2>
-                <button
-                  onClick={() => setUserDetails(null)}
-                  className="text-gray-400 hover:text-gray-500"
-                >
-                  <span className="sr-only">Close</span>
-                  <svg
-                    className="h-6 w-6"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="M6 18L18 6M6 6l12 12"
-                    />
-                  </svg>
-                </button>
-              </div>
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setUserDetails(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h2 className="text-base font-semibold text-slate-900">
+                Applicant details
+              </h2>
+              <button
+                onClick={() => setUserDetails(null)}
+                className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100"
+              >
+                <FiX className="h-5 w-5" />
+              </button>
+            </div>
 
+            <div className="p-6 overflow-y-auto">
               {userLoading ? (
-                <div className="flex justify-center items-center py-8">
-                  <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-blue-500"></div>
+                <div className="flex justify-center py-8">
+                  <div className="h-8 w-8 rounded-full border-[3px] border-slate-200 border-t-blue-600 animate-spin" />
                 </div>
               ) : (
-                <div className="mt-4 space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <h3 className="text-sm font-medium text-gray-500">
-                        Full Name
-                      </h3>
-                      <p className="mt-1 text-sm text-gray-900">
-                        {userDetails.fullName || "Not provided"}
-                      </p>
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-medium text-gray-500">
-                        Email
-                      </h3>
-                      <p className="mt-1 text-sm text-gray-900">
-                        {userDetails.email}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <h3 className="text-sm font-medium text-gray-500">
-                        Phone
-                      </h3>
-                      <p className="mt-1 text-sm text-gray-900">
-                        {userDetails.profile.phoneno || "Not provided"}
-                      </p>
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-medium text-gray-500">
-                        Location
-                      </h3>
-                      <p className="mt-1 text-sm text-gray-900">
-                        {userDetails.profile.location || "Not provided"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="text-sm font-medium text-gray-500">
-                      Skills
-                    </h3>
-                    <div className="mt-1 flex flex-wrap gap-2">
-                      {userDetails.profile.skills?.length > 0 ? (
-                        userDetails.profile.skills.map((skill, index) => (
-                          <span
-                            key={index}
-                            className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800"
-                          >
-                            {skill}
-                          </span>
-                        ))
+                <>
+                  <div className="flex items-center gap-4 mb-5">
+                    <div className="h-16 w-16 rounded-2xl bg-blue-50 flex items-center justify-center overflow-hidden">
+                      {userDetails.profilePicture ? (
+                        <img
+                          src={userDetails.profilePicture}
+                          alt=""
+                          className="h-full w-full object-cover"
+                        />
                       ) : (
-                        <p className="text-sm text-gray-500">
-                          No skills listed
+                        <FiUser className="h-7 w-7 text-blue-600" />
+                      )}
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-semibold text-slate-900">
+                        {userDetails.fullName || "Unnamed"}
+                      </h3>
+                      {userDetails.headline && (
+                        <p className="text-sm text-slate-500">
+                          {userDetails.headline}
                         </p>
                       )}
                     </div>
                   </div>
 
-                  <div>
-                    <h3 className="text-sm font-medium text-gray-500 mb-1">
-                      Experience
-                    </h3>
-                    {Array.isArray(userDetails.profile.experience) ? (
-                      userDetails.profile.experience.length > 0 ? (
-                        userDetails.profile.experience.map((exp, index) => (
-                          <div
-                            key={index}
-                            className="mt-2 p-3 border border-gray-200 rounded-md bg-gray-50"
-                          >
-                            <p className="text-sm font-medium">
-                              {exp.position} at {exp.company}
-                            </p>
-                            <p className="text-xs text-gray-500">
-                              {exp.startDate} -{" "}
-                              {exp.current ? "Present" : exp.endDate}
-                            </p>
-                            <p className="text-sm mt-1">{exp.description}</p>
-                          </div>
-                        ))
-                      ) : (
-                        <p className="text-sm text-gray-500">
-                          No experience listed
-                        </p>
-                      )
-                    ) : userDetails.profile.experience ? (
-                      <div className="p-3 border border-gray-200 rounded-md bg-gray-50 text-sm text-gray-800">
-                        {userDetails.profile.experience}
-                      </div>
-                    ) : (
-                      <p className="text-sm text-gray-500">
-                        No experience listed
-                      </p>
-                    )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                    <InfoRow icon={<FiMail />} label="Email" value={userDetails.email} />
+                    <InfoRow
+                      icon={<FiPhone />}
+                      label="Phone"
+                      value={userDetails.profile?.phoneno}
+                    />
+                    <InfoRow
+                      icon={<FiMapPin />}
+                      label="Location"
+                      value={userDetails.profile?.location}
+                    />
+                    <InfoRow
+                      icon={<FiBriefcase />}
+                      label="Job Type"
+                      value={userDetails.profile?.jobType}
+                    />
                   </div>
 
-                 
-                </div>
+                  {userDetails.profile?.skills?.length > 0 && (
+                    <div className="mt-5">
+                      <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 mb-2">
+                        Skills
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {userDetails.profile.skills.map((s, i) => (
+                          <span
+                            key={i}
+                            className="text-xs px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200/60"
+                          >
+                            {s}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {userDetails.profile?.bio && (
+                    <div className="mt-5">
+                      <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 mb-2">
+                        About
+                      </p>
+                      <p className="text-sm text-slate-700 whitespace-pre-line">
+                        {userDetails.profile.bio}
+                      </p>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
         </div>
       )}
+
+      {/* Chat popup */}
+      {chatOpen && chatUser && (
+        <div className="fixed bottom-4 right-4 z-[80]">
+          <Chat
+            mode="popup"
+            initialUserId={chatUser}
+            onClose={() => {
+              setChatOpen(false);
+              setChatUser(null);
+            }}
+          />
+        </div>
+      )}
     </div>
   );
-};
+}
 
-export default AllApplicants;
+/* ── Helpers ─────────────────────────────────────────────── */
+function InfoRow({ icon, label, value }) {
+  return (
+    <div className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
+      <span className="text-slate-400 mt-0.5 [&>svg]:h-4 [&>svg]:w-4">
+        {icon}
+      </span>
+      <div className="min-w-0">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          {label}
+        </p>
+        <p className="text-sm text-slate-900 truncate">
+          {value || "—"}
+        </p>
+      </div>
+    </div>
+  );
+}

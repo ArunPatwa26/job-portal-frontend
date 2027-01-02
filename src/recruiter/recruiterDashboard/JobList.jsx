@@ -1,109 +1,117 @@
 import React from 'react';
-import config from '../../config/config';
+import {
+  FiBriefcase,
+  FiMapPin,
+  FiEye,
+  FiUsers,
+  FiArrowRight,
+} from 'react-icons/fi';
 
 const formatDate = (dateString) => {
-  const options = { year: 'numeric', month: 'long', day: 'numeric' };
-  return new Date(dateString).toLocaleDateString(undefined, options);
+  if (!dateString) return '—';
+  return new Date(dateString).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
 };
 
 const JobList = ({ jobs, onViewDetails, loading }) => {
   if (loading) {
     return (
-      <div className="flex justify-center items-center py-8">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
+      <div className="flex justify-center py-10">
+        <div className="animate-spin rounded-full h-10 w-10 border-[3px] border-slate-200 border-t-blue-600" />
       </div>
     );
   }
 
   if (!jobs || jobs.length === 0) {
     return (
-      <div className="bg-white shadow overflow-hidden sm:rounded-lg p-8 text-center">
-        <svg
-          className="mx-auto h-12 w-12 text-gray-400"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1}
-            d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-          />
-        </svg>
-        <h3 className="mt-2 text-lg font-medium text-gray-900">No jobs posted yet</h3>
-        <p className="mt-1 text-sm text-gray-500">
-          Get started by creating a new job posting.
+      <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">
+        <FiBriefcase className="mx-auto h-10 w-10 text-slate-300 mb-2" />
+        <h3 className="text-sm font-semibold text-slate-900">
+          No jobs posted yet
+        </h3>
+        <p className="text-xs text-slate-500 mt-1">
+          Create your first job posting to get started.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="bg-white shadow overflow-hidden sm:rounded-lg">
-      <ul className="divide-y divide-gray-200">
-        {jobs.map((job) => (
-          <li key={job._id}>
-            <div className="px-4 py-4 sm:px-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <p className="text-sm font-medium text-blue-600 truncate">{job.title}</p>
-                  <span
-                    className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                      job.status === 'active'
-                        ? 'bg-green-100 text-green-800'
-                        : 'bg-gray-100 text-gray-800'
-                    }`}
-                  >
-                    {job.status}
-                  </span>
-                </div>
-                <div className="flex-shrink-0 flex">
-                  <button
-                    onClick={() => onViewDetails(job._id)}
-                    className="mr-2 bg-white hover:bg-gray-50 rounded-md border border-gray-300 px-3 py-1 text-sm font-medium text-gray-700 shadow-sm"
-                  >
-                    View Details
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-2 sm:flex sm:justify-between">
-                <div className="text-sm text-gray-500 flex flex-col sm:flex-row sm:space-x-4">
-                  <div className="flex items-center">
-                    <svg
-                      className="h-5 w-5 text-gray-400 mr-1"
-                      fill="currentColor"
-                      viewBox="0 0 20 20"
-                    >
-                      <path
-                        fillRule="evenodd"
-                        d="M6 6V5a3 3 0 013-3h2a3 3 0 013 3v1h2a2 2 0 012 2v3.57A22.95 22.95 0 0110 13a22.95 22.95 0 01-8-1.43V8a2 2 0 012-2h2zm2-1a1 1 0 011-1h2a1 1 0 011 1v1H8V5z"
-                        clipRule="evenodd"
-                      />
-                    </svg>
-                    {job.company || 'Unknown Company'}
+    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <ul className="divide-y divide-slate-100">
+        {jobs.map((job) => {
+          const status = job.status || (job.active ? 'open' : 'closed');
+          return (
+            <li key={job._id} className="px-4 py-4 hover:bg-slate-50/60">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  {job.companylogo ? (
+                    <img
+                      src={job.companylogo}
+                      alt=""
+                      className="h-10 w-10 rounded-lg object-contain bg-slate-50 border border-slate-100 p-1 flex-shrink-0"
+                    />
+                  ) : (
+                    <div className="h-10 w-10 rounded-lg bg-slate-900 text-white text-xs font-semibold flex items-center justify-center flex-shrink-0">
+                      {job.company?.charAt(0) || 'C'}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-sm font-semibold text-slate-900 truncate">
+                        {job.title}
+                      </p>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          status === 'open'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : status === 'paused'
+                            ? 'bg-amber-100 text-amber-700'
+                            : status === 'draft'
+                            ? 'bg-slate-100 text-slate-600'
+                            : 'bg-red-100 text-red-700'
+                        }`}
+                      >
+                        {status}
+                      </span>
+                      {job.featured && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-700">
+                          FEATURED
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500 truncate mt-0.5">
+                      {job.company} · {job.location || '—'} ·{' '}
+                      {job.jobType || 'Full-time'}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3 mt-2 text-[11px] text-slate-500">
+                      <span className="flex items-center gap-1">
+                        <FiEye className="h-3 w-3" /> {job.views || 0} views
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <FiUsers className="h-3 w-3" />{' '}
+                        {job.applicantsCount || 0} applicants
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <FiMapPin className="h-3 w-3" />{' '}
+                        {formatDate(job.createdAt)}
+                      </span>
+                    </div>
                   </div>
-
-                  <div className="flex items-center mt-1 sm:mt-0">
-                    <svg
-                      className="h-5 w-5 text-gray-400 mr-1"
-                      fill="currentColor"
-                      viewBox="0 0 20 20"
-                    >
-                      <path
-                        fillRule="evenodd"
-                        d="M6 2a1 1 0 00-1 1v14a1 1 0 001.447.894L10 16.118l3.553 1.776A1 1 0 0015 17V3a1 1 0 00-1-1H6z"
-                        clipRule="evenodd"
-                      />
-                    </svg>
-                    {formatDate(job.createdAt)}
-                  </div>
                 </div>
+                <button
+                  onClick={() => onViewDetails(job._id)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 flex-shrink-0"
+                >
+                  View <FiArrowRight className="h-3 w-3" />
+                </button>
               </div>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

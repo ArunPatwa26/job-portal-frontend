@@ -1,7 +1,7 @@
-
 import { Suspense, lazy } from "react";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { Routes, Route } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
+import useSocket from "./hooks/useSocket";
 
 // Components & Pages (Lazy Loading)
 const Home = lazy(() => import("./components/Home"));
@@ -9,9 +9,15 @@ const AuthPage = lazy(() => import("./pages/AuthPage"));
 const RecruiterDashboard = lazy(() => import("./recruiter/RecruiterDashboard"));
 const AdminDashboard = lazy(() => import("./admin/AdminDashboard"));
 const RoleProtectedRoute = lazy(() => import("./RoleProtectedRoute"));
+const PublicOnlyRoute = lazy(() =>
+  import("./RoleProtectedRoute").then((m) => ({ default: m.PublicOnlyRoute }))
+);
+const Network = lazy(() => import("./components/Network"));
 
 const JobDetails = lazy(() => import("./recruiter/JobDetails"));
-const RecruiterJobs = lazy(() => import("./recruiter/recruiterDashboard/RecruiterJobs"));
+const RecruiterJobs = lazy(
+  () => import("./recruiter/recruiterDashboard/RecruiterJobs")
+);
 const EditJob = lazy(() => import("./recruiter/recruiterDashboard/EditJobs"));
 
 const Navbar = lazy(() => import("./pages/Navbar"));
@@ -19,13 +25,24 @@ const UserProfile = lazy(() => import("./components/UserProfile"));
 const BrowseJob = lazy(() => import("./components/BrowseJob"));
 const Applications = lazy(() => import("./components/Applications"));
 const JobDeatils = lazy(() => import("./components/JobDeatils"));
+const Chat = lazy(() => import("./components/Chat"));
 
-const AllEmployee = lazy(() => import("./recruiter/recruiterDashboard/AllEmployee"));
+const AllEmployee = lazy(() =>
+  import("./recruiter/recruiterDashboard/AllEmployee")
+);
 const AdminNavbar = lazy(() => import("./admin/admindashboard/AdminNavbar"));
-const RecruiterNavbar = lazy(() => import("./recruiter/recruiterDashboard/RecruiterNavbar"));
-const RecruiterProfile = lazy(() => import("./recruiter/recruiterDashboard/RecruiterProfile"));
-const AllApplicants = lazy(() => import("./recruiter/recruiterDashboard/AllApplicants"));
-const RecruiterSettings = lazy(() => import("./recruiter/recruiterDashboard/RecruiterSetting"));
+const RecruiterNavbar = lazy(() =>
+  import("./recruiter/recruiterDashboard/RecruiterNavbar")
+);
+const RecruiterProfile = lazy(() =>
+  import("./recruiter/recruiterDashboard/RecruiterProfile")
+);
+const AllApplicants = lazy(() =>
+  import("./recruiter/recruiterDashboard/AllApplicants")
+);
+const RecruiterSettings = lazy(() =>
+  import("./recruiter/recruiterDashboard/RecruiterSetting")
+);
 
 const UserSettings = lazy(() => import("./components/UserSettings"));
 const AllCompanies = lazy(() => import("./components/AllCompanies"));
@@ -36,12 +53,25 @@ const AdminUsers = lazy(() => import("./admin/AdminUsers"));
 const AdminCompanies = lazy(() => import("./admin/AdminCompanies"));
 const AdminJobs = lazy(() => import("./admin/AdminJobs"));
 
+/* ✅ Stable role arrays — reused across all routes so the
+   RoleProtectedRoute effect doesn't get a new array on every render */
+const USER_ROLES = ["user"];
+const RECRUITER_ROLES = ["recruiter"];
+const ADMIN_ROLES = ["admin"];
+
+// Small wrapper so the socket connects once globally (per role) and stays alive
+function AppShell({ children }) {
+  const userId = localStorage.getItem("jobuserId");
+  useSocket(userId);
+  return children;
+}
+
 function App() {
   return (
     <>
       <Toaster position="top-right" reverseOrder={false} />
 
-      <Router>
+      <AppShell>
         <Suspense
           fallback={
             <div className="flex min-h-screen items-center justify-center">
@@ -50,24 +80,33 @@ function App() {
           }
         >
           <Routes>
-            {/* Public Routes */}
+            {/* Public Routes (redirect logged-in users away from auth) */}
             <Route
               path="/auth"
               element={
-                <>
-                  <Navbar />
-                  <AuthPage />
-                </>
+                <PublicOnlyRoute>
+                  <>
+                    <Navbar />
+                    <AuthPage />
+                  </>
+                </PublicOnlyRoute>
               }
             />
 
-            <Route path="/register" element={<AuthPage />} />
+            <Route
+              path="/register"
+              element={
+                <PublicOnlyRoute>
+                  <AuthPage />
+                </PublicOnlyRoute>
+              }
+            />
 
             {/* User Routes */}
             <Route
               path="/"
               element={
-                <RoleProtectedRoute allowedRoles={["user"]}>
+                <RoleProtectedRoute allowedRoles={USER_ROLES}>
                   <>
                     <Navbar />
                     <Home />
@@ -77,9 +116,21 @@ function App() {
             />
 
             <Route
+              path="/network"
+              element={
+                <RoleProtectedRoute allowedRoles={USER_ROLES}>
+                  <>
+                    <Navbar />
+                    <Network />
+                  </>
+                </RoleProtectedRoute>
+              }
+            />
+
+            <Route
               path="/saved-jobs"
               element={
-                <RoleProtectedRoute allowedRoles={["user"]}>
+                <RoleProtectedRoute allowedRoles={USER_ROLES}>
                   <>
                     <Navbar />
                     <SavedJobs />
@@ -91,7 +142,7 @@ function App() {
             <Route
               path="/companies"
               element={
-                <RoleProtectedRoute allowedRoles={["user"]}>
+                <RoleProtectedRoute allowedRoles={USER_ROLES}>
                   <>
                     <Navbar />
                     <AllCompanies />
@@ -103,7 +154,7 @@ function App() {
             <Route
               path="/jobdetails/:id"
               element={
-                <RoleProtectedRoute allowedRoles={["user"]}>
+                <RoleProtectedRoute allowedRoles={USER_ROLES}>
                   <>
                     <Navbar />
                     <JobDeatils />
@@ -115,7 +166,7 @@ function App() {
             <Route
               path="/profile"
               element={
-                <RoleProtectedRoute allowedRoles={["user"]}>
+                <RoleProtectedRoute allowedRoles={USER_ROLES}>
                   <>
                     <Navbar />
                     <UserProfile />
@@ -127,7 +178,7 @@ function App() {
             <Route
               path="/settings"
               element={
-                <RoleProtectedRoute allowedRoles={["user"]}>
+                <RoleProtectedRoute allowedRoles={USER_ROLES}>
                   <>
                     <Navbar />
                     <UserSettings />
@@ -139,7 +190,7 @@ function App() {
             <Route
               path="/jobs"
               element={
-                <RoleProtectedRoute allowedRoles={["user"]}>
+                <RoleProtectedRoute allowedRoles={USER_ROLES}>
                   <>
                     <Navbar />
                     <BrowseJob />
@@ -151,7 +202,7 @@ function App() {
             <Route
               path="/user/:userId"
               element={
-                <RoleProtectedRoute allowedRoles={["user"]}>
+                <RoleProtectedRoute allowedRoles={USER_ROLES}>
                   <>
                     <Navbar />
                     <UserProfilePage />
@@ -163,10 +214,45 @@ function App() {
             <Route
               path="/my-applications"
               element={
-                <RoleProtectedRoute allowedRoles={["user"]}>
+                <RoleProtectedRoute allowedRoles={USER_ROLES}>
                   <>
                     <Navbar />
                     <Applications />
+                  </>
+                </RoleProtectedRoute>
+              }
+            />
+
+            {/* Chat Routes (user) */}
+            <Route
+              path="/chat"
+              element={
+                <RoleProtectedRoute allowedRoles={USER_ROLES}>
+                  <>
+                    <Navbar />
+                    <Chat />
+                  </>
+                </RoleProtectedRoute>
+              }
+            />
+            <Route
+              path="/chat/:conversationId"
+              element={
+                <RoleProtectedRoute allowedRoles={USER_ROLES}>
+                  <>
+                    <Navbar />
+                    <Chat />
+                  </>
+                </RoleProtectedRoute>
+              }
+            />
+            <Route
+              path="/chat/user/:userId"
+              element={
+                <RoleProtectedRoute allowedRoles={USER_ROLES}>
+                  <>
+                    <Navbar />
+                    <Chat />
                   </>
                 </RoleProtectedRoute>
               }
@@ -176,7 +262,7 @@ function App() {
             <Route
               path="/admindashboard"
               element={
-                <RoleProtectedRoute allowedRoles={["admin"]}>
+                <RoleProtectedRoute allowedRoles={ADMIN_ROLES}>
                   <>
                     <AdminNavbar />
                     <AdminDashboard />
@@ -188,7 +274,7 @@ function App() {
             <Route
               path="/adminusers"
               element={
-                <RoleProtectedRoute allowedRoles={["admin"]}>
+                <RoleProtectedRoute allowedRoles={ADMIN_ROLES}>
                   <>
                     <AdminNavbar />
                     <AdminUsers />
@@ -200,7 +286,7 @@ function App() {
             <Route
               path="/adminjobs"
               element={
-                <RoleProtectedRoute allowedRoles={["admin"]}>
+                <RoleProtectedRoute allowedRoles={ADMIN_ROLES}>
                   <>
                     <AdminNavbar />
                     <AdminJobs />
@@ -212,7 +298,7 @@ function App() {
             <Route
               path="/admincompanies"
               element={
-                <RoleProtectedRoute allowedRoles={["admin"]}>
+                <RoleProtectedRoute allowedRoles={ADMIN_ROLES}>
                   <>
                     <AdminNavbar />
                     <AdminCompanies />
@@ -225,7 +311,7 @@ function App() {
             <Route
               path="/recruiterdashboard"
               element={
-                <RoleProtectedRoute allowedRoles={["recruiter"]}>
+                <RoleProtectedRoute allowedRoles={RECRUITER_ROLES}>
                   <>
                     <RecruiterNavbar />
                     <RecruiterDashboard />
@@ -237,7 +323,7 @@ function App() {
             <Route
               path="/recruiterprofile"
               element={
-                <RoleProtectedRoute allowedRoles={["recruiter"]}>
+                <RoleProtectedRoute allowedRoles={RECRUITER_ROLES}>
                   <>
                     <RecruiterNavbar />
                     <RecruiterProfile />
@@ -249,7 +335,7 @@ function App() {
             <Route
               path="/applicants"
               element={
-                <RoleProtectedRoute allowedRoles={["recruiter"]}>
+                <RoleProtectedRoute allowedRoles={RECRUITER_ROLES}>
                   <>
                     <RecruiterNavbar />
                     <AllApplicants />
@@ -261,7 +347,7 @@ function App() {
             <Route
               path="/recruiter/settings"
               element={
-                <RoleProtectedRoute allowedRoles={["recruiter"]}>
+                <RoleProtectedRoute allowedRoles={RECRUITER_ROLES}>
                   <>
                     <RecruiterNavbar />
                     <RecruiterSettings />
@@ -273,7 +359,7 @@ function App() {
             <Route
               path="/edit-job/:jobId"
               element={
-                <RoleProtectedRoute allowedRoles={["recruiter"]}>
+                <RoleProtectedRoute allowedRoles={RECRUITER_ROLES}>
                   <>
                     <RecruiterNavbar />
                     <EditJob />
@@ -285,7 +371,7 @@ function App() {
             <Route
               path="/recruiter/jobs/:jobId"
               element={
-                <RoleProtectedRoute allowedRoles={["recruiter"]}>
+                <RoleProtectedRoute allowedRoles={RECRUITER_ROLES}>
                   <>
                     <RecruiterNavbar />
                     <JobDetails />
@@ -297,7 +383,7 @@ function App() {
             <Route
               path="/all-employee"
               element={
-                <RoleProtectedRoute allowedRoles={["recruiter"]}>
+                <RoleProtectedRoute allowedRoles={RECRUITER_ROLES}>
                   <>
                     <RecruiterNavbar />
                     <AllEmployee />
@@ -309,10 +395,45 @@ function App() {
             <Route
               path="/my-jobs"
               element={
-                <RoleProtectedRoute allowedRoles={["recruiter"]}>
+                <RoleProtectedRoute allowedRoles={RECRUITER_ROLES}>
                   <>
                     <RecruiterNavbar />
                     <RecruiterJobs />
+                  </>
+                </RoleProtectedRoute>
+              }
+            />
+
+            {/* Chat Routes (recruiter) */}
+            <Route
+              path="/recruiter/chat"
+              element={
+                <RoleProtectedRoute allowedRoles={RECRUITER_ROLES}>
+                  <>
+                    <RecruiterNavbar />
+                    <Chat />
+                  </>
+                </RoleProtectedRoute>
+              }
+            />
+            <Route
+              path="/recruiter/chat/:conversationId"
+              element={
+                <RoleProtectedRoute allowedRoles={RECRUITER_ROLES}>
+                  <>
+                    <RecruiterNavbar />
+                    <Chat />
+                  </>
+                </RoleProtectedRoute>
+              }
+            />
+            <Route
+              path="/recruiter/chat/user/:userId"
+              element={
+                <RoleProtectedRoute allowedRoles={RECRUITER_ROLES}>
+                  <>
+                    <RecruiterNavbar />
+                    <Chat />
                   </>
                 </RoleProtectedRoute>
               }
@@ -329,7 +450,7 @@ function App() {
             />
           </Routes>
         </Suspense>
-      </Router>
+      </AppShell>
     </>
   );
 }

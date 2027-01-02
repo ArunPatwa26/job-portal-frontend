@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
 import {
   FiArrowLeft,
@@ -8,7 +8,11 @@ import {
   FiDollarSign,
   FiClock,
   FiTrash2,
+  FiBriefcase,
+  FiPlus,
 } from 'react-icons/fi';
+import { toast, ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 import config from '../config/config';
 
 export default function SavedJobs() {
@@ -18,184 +22,211 @@ export default function SavedJobs() {
   const [error, setError] = useState(null);
   const currentUserId = localStorage.getItem('jobuserId');
 
-  useEffect(() => {
-    const fetchSavedJobs = async () => {
-      try {
-        if (!currentUserId) {
-          setError('Please login to view saved jobs');
-          setLoading(false);
-          return;
-        }
-
-        // Get saved jobs from localStorage (map format)
-        const allSavedJobs = JSON.parse(localStorage.getItem('savedJobs') || '{}');
-        const userSavedJobIds = allSavedJobs[currentUserId] || [];
-
-        if (userSavedJobIds.length === 0) {
-          setSavedJobs([]);
-          setLoading(false);
-          return;
-        }
-
-        // Fetch job details
-        const jobs = await Promise.all(
-          userSavedJobIds.map(jobId =>
-            axios.get(`${config.API_BASE_URL}api/job/jobs/${jobId}`)
-              .then(res => res.data)
-              .catch(err => {
-                console.error(`Error fetching job ${jobId}:`, err);
-                return null;
-              })
-          )
-        );
-
-        setSavedJobs(jobs.filter(job => job !== null));
+  const fetchSavedJobs = async () => {
+    try {
+      if (!currentUserId) {
+        setError('Please login to view saved jobs');
         setLoading(false);
-      } catch (err) {
-        setError(err.message);
-        setLoading(false);
+        return;
       }
-    };
 
+      const allSavedJobs = JSON.parse(localStorage.getItem('savedJobs') || '{}');
+      const ids = allSavedJobs[currentUserId] || [];
+
+      if (ids.length === 0) {
+        setSavedJobs([]);
+        setLoading(false);
+        return;
+      }
+
+      const jobs = await Promise.all(
+        ids.map((id) =>
+          axios
+            .get(`${config.API_BASE_URL}api/job/jobs/${id}`)
+            .then((r) => r.data)
+            .catch(() => null)
+        )
+      );
+
+      setSavedJobs(jobs.filter(Boolean));
+    } catch (err) {
+      console.error(err);
+      setError('Could not load saved jobs');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchSavedJobs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUserId]);
 
-  const handleRemoveSavedJob = (jobId) => {
+  const removeSaved = (jobId) => {
     if (!currentUserId) return;
-
-    const allSavedJobs = JSON.parse(localStorage.getItem('savedJobs') || '{}');
-    const userSavedJobIds = allSavedJobs[currentUserId] || [];
-
-    const updatedUserJobs = userSavedJobIds.filter(id => id !== jobId);
-    allSavedJobs[currentUserId] = updatedUserJobs;
-
-    localStorage.setItem('savedJobs', JSON.stringify(allSavedJobs));
-
-    setSavedJobs(prev => prev.filter(job => job._id !== jobId));
+    const all = JSON.parse(localStorage.getItem('savedJobs') || '{}');
+    all[currentUserId] = (all[currentUserId] || []).filter((id) => id !== jobId);
+    localStorage.setItem('savedJobs', JSON.stringify(all));
+    setSavedJobs((prev) => prev.filter((j) => j._id !== jobId));
+    toast.success('Removed from saved');
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="flex flex-col items-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-600 mb-4"></div>
-          <p className="text-gray-600">Loading saved jobs...</p>
-        </div>
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="animate-spin rounded-full h-10 w-10 border-[3px] border-slate-200 border-t-blue-600" />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="max-w-md text-center bg-white p-8 rounded-xl shadow-md">
-          <h2 className="text-xl font-bold text-red-600 mb-2">Error loading saved jobs</h2>
-          <p className="text-gray-600 mb-6">{error}</p>
-          {error === 'Please login to view saved jobs' ? (
-            <button
-              onClick={() => navigate('/auth?type=login')}
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              Login
-            </button>
-          ) : (
-            <button
-              onClick={() => navigate(-1)}
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              Go Back
-            </button>
-          )}
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+        <div className="max-w-sm w-full text-center bg-white p-8 rounded-2xl border border-slate-200">
+          <h2 className="text-base font-semibold text-slate-900 mb-1">
+            Couldn't load saved jobs
+          </h2>
+          <p className="text-sm text-slate-500 mb-5">{error}</p>
+          <button
+            onClick={() =>
+              navigate(
+                error === 'Please login to view saved jobs'
+                  ? '/auth?type=login'
+                  : -1
+              )
+            }
+            className="px-5 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700"
+          >
+            {error === 'Please login to view saved jobs' ? 'Sign in' : 'Go back'}
+          </button>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
+    <div className="min-h-screen bg-slate-50 py-8">
+      <ToastContainer position="top-right" autoClose={3000} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center justify-between mb-6">
           <button
             onClick={() => navigate(-1)}
-            className="flex items-center text-blue-600 hover:text-blue-800"
+            className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900"
           >
-            <FiArrowLeft className="mr-2" />
-            Back
+            <FiArrowLeft className="h-4 w-4" /> Back
           </button>
-          <h1 className="text-3xl font-bold text-gray-900">Saved Jobs</h1>
-          <div className="w-8"></div>
+          <h1 className="text-2xl font-semibold text-slate-900">Saved Jobs</h1>
+          <span className="text-xs text-slate-500">{savedJobs.length} saved</span>
         </div>
 
         {savedJobs.length === 0 ? (
-          <div className="bg-white rounded-xl shadow-md p-8 text-center">
-            <FiBookmark className="mx-auto text-gray-400 text-5xl mb-4" />
-            <h2 className="text-xl font-bold text-gray-800 mb-2">
-              {currentUserId ? 'No saved jobs yet' : 'Login to view saved jobs'}
+          <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+            <div className="mx-auto h-12 w-12 rounded-xl bg-blue-50 flex items-center justify-center mb-3">
+              <FiBookmark className="h-6 w-6 text-blue-600" />
+            </div>
+            <h2 className="text-base font-semibold text-slate-900 mb-1">
+              No saved jobs yet
             </h2>
-            <p className="text-gray-600 mb-6">
-              {currentUserId
-                ? 'Save jobs you\'re interested in to view them here later.'
-                : 'Your saved jobs will appear here once you login.'}
+            <p className="text-sm text-slate-500 mb-5">
+              Bookmark interesting jobs to review them later.
             </p>
             <button
-              onClick={() => navigate(currentUserId ? '/jobs' : '/auth?type=login')}
-              className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+              onClick={() => navigate('/jobs')}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
             >
-              {currentUserId ? 'Browse Jobs' : 'Login Now'}
+              <FiPlus className="h-4 w-4" /> Browse jobs
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {savedJobs.map(job => (
-              <div key={job._id} className="bg-white rounded-xl shadow-md overflow-hidden hover:shadow-lg transition-shadow relative">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {savedJobs.map((job) => (
+              <div
+                key={job._id}
+                className="relative bg-white rounded-2xl border border-slate-200 hover:border-slate-300 hover:shadow-sm transition p-5 flex flex-col"
+              >
                 <button
-                  onClick={() => handleRemoveSavedJob(job._id)}
-                  className="absolute top-4 right-4 p-2 text-gray-400 hover:text-red-500 rounded-full hover:bg-red-50"
-                  title="Remove from saved"
+                  onClick={() => removeSaved(job._id)}
+                  className="absolute top-3 right-3 p-2 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50"
+                  title="Remove"
                 >
-                  <FiTrash2 size={18} />
+                  <FiTrash2 className="h-4 w-4" />
                 </button>
 
-                <div className="p-6">
-                  <div className="flex items-start">
-                    {job.companylogo && (
-                      <img
-                        src={job.companylogo}
-                        alt={`${job.company} logo`}
-                        className="h-12 w-12 object-contain mr-4 rounded-lg"
-                      />
-                    )}
-                    <div>
-                      <h3 className="text-lg font-bold text-gray-900 mb-1">{job.title}</h3>
-                      <p className="text-gray-600">{job.company}</p>
+                <div className="flex items-start gap-3 mb-3">
+                  {job.companylogo ? (
+                    <img
+                      src={job.companylogo}
+                      alt=""
+                      className="h-11 w-11 rounded-xl object-contain bg-slate-50 border border-slate-100 p-1"
+                    />
+                  ) : (
+                    <div className="h-11 w-11 rounded-xl bg-slate-900 text-white font-semibold flex items-center justify-center flex-shrink-0">
+                      {job.company?.charAt(0) || 'C'}
                     </div>
+                  )}
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-slate-900 truncate">
+                      {job.title}
+                    </h3>
+                    <p className="text-xs text-slate-500 truncate">
+                      {job.company}
+                    </p>
                   </div>
+                </div>
 
-                  <div className="flex flex-wrap gap-2 my-4">
-                    <span className="flex items-center text-sm bg-blue-100 text-blue-800 px-2 py-1 rounded">
-                      <FiMapPin className="mr-1" /> {job.location}
+                <div className="flex flex-wrap gap-1.5 mb-3">
+                  {job.remote && (
+                    <span className="text-[11px] px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Remote
                     </span>
-                    {job.salaryRange && (
-                      <span className="flex items-center text-sm bg-green-100 text-green-800 px-2 py-1 rounded">
-                        <FiDollarSign className="mr-1" /> {job.salaryRange}
-                      </span>
-                    )}
-                    <span className="flex items-center text-sm bg-purple-100 text-purple-800 px-2 py-1 rounded">
-                      <FiClock className="mr-1" /> {job.jobType}
+                  )}
+                  {job.category && (
+                    <span className="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                      {job.category}
                     </span>
-                  </div>
+                  )}
+                  {job.experienceLevel && (
+                    <span className="text-[11px] px-2 py-0.5 rounded-md bg-blue-50 text-blue-700">
+                      {job.experienceLevel}
+                    </span>
+                  )}
+                </div>
 
-                  <div className="flex justify-between items-center mt-4 pt-4 border-t border-gray-200">
-                    <button
-                      onClick={() => navigate(`/jobdetails/${job._id}`)}
-                      className="text-blue-600 hover:text-blue-800 font-medium"
-                    >
-                      View Details
-                    </button>
-                    <span className="text-sm text-gray-500">
-                      Posted on {new Date(job.createdAt).toLocaleDateString()}
-                    </span>
-                  </div>
+                <div className="space-y-1.5 text-xs text-slate-600 mb-4">
+                  {job.location && (
+                    <div className="flex items-center gap-1.5">
+                      <FiMapPin className="h-3.5 w-3.5 text-slate-400" />
+                      {job.location}
+                    </div>
+                  )}
+                  {(job.salaryRange || job.salaryMin) && (
+                    <div className="flex items-center gap-1.5">
+                      <FiDollarSign className="h-3.5 w-3.5 text-slate-400" />
+                      {job.salaryRange ||
+                        `${job.currency || 'INR'} ${job.salaryMin || 0}–${
+                          job.salaryMax || 0
+                        }`}
+                    </div>
+                  )}
+                  {job.jobType && (
+                    <div className="flex items-center gap-1.5">
+                      <FiBriefcase className="h-3.5 w-3.5 text-slate-400" />
+                      {job.jobType}
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between">
+                  <Link
+                    to={`/jobdetails/${job._id}`}
+                    className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+                  >
+                    View details →
+                  </Link>
+                  <span className="text-[11px] text-slate-400 flex items-center gap-1">
+                    <FiClock className="h-3 w-3" />
+                    {new Date(job.createdAt).toLocaleDateString()}
+                  </span>
                 </div>
               </div>
             ))}
